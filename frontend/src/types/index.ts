@@ -29,3 +29,36 @@ export interface GCContent {
   position: number;
   gc: number;
 }
+
+export interface InvalidChar {
+  char: string;
+  position: number;
+}
+
+export interface LowComplexityRegion {
+  start: number;
+  end: number;
+  pattern: string;
+  complexity: number;
+}
+
+export interface SequenceQualityReport {
+  seqId: string;
+  seqName: string;
+  length: number;
+  gcContent: number;
+  invalidChars: InvalidChar[];
+  lowComplexityRegions: LowComplexityRegion[];
+  warnings: string[];
+  hasErrors: boolean;
+}
+
+export interface QualityCheckResult {
+  reports: SequenceQualityReport[];
+  overallStatus: 'pass' | 'warning' | 'error';
+  totalInvalidChars: number;
+  totalLowComplexityRegions: number;
+  avgLength: number;
+  lengthDeviation: number;
+  lengthOutliers: string[];
+}

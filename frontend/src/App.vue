@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useSequenceStore } from './store/sequence';
 import AlignmentView from './components/AlignmentView.vue';
 import PhyloTree from './components/PhyloTree.vue';
 import GCChart from './components/GCChart.vue';
+import QualityCheck from './components/QualityCheck.vue';
 
 const store = useSequenceStore();
 const gcSeqId = ref('');
@@ -11,6 +12,22 @@ const gcWindowSize = ref(50);
 const newSeqName = ref('');
 const newSeqData = ref('');
 const isBuildingTree = ref(false);
+const showQualityPanel = ref(true);
+
+const hasQualityIssues = computed(() => {
+  if (!store.qualityCheckResult) return false;
+  return store.qualityCheckResult.overallStatus !== 'pass';
+});
+
+const qualityErrorCount = computed(() => {
+  if (!store.qualityCheckResult) return 0;
+  return store.qualityCheckResult.totalInvalidChars;
+});
+
+const qualityWarningCount = computed(() => {
+  if (!store.qualityCheckResult) return 0;
+  return store.qualityCheckResult.totalLowComplexityRegions + store.qualityCheckResult.lengthOutliers.length;
+});
 
 onMounted(() => {
   store.loadMockSequences();
@@ -25,11 +42,32 @@ function handleRunAlignment() {
     alert('请选择两个不同的序列');
     return;
   }
+  if (hasQualityIssues.value && !confirmBeforeAnalysis()) return;
   store.runAlignment(store.selectedSeq1, store.selectedSeq2, store.currentAlgorithm);
+}
+
+function confirmBeforeAnalysis(): boolean {
+  const result = store.qualityCheckResult;
+  if (!result) return true;
+
+  let message = '检测到序列质量问题：\n\n';
+  if (result.totalInvalidChars > 0) {
+    message += `• ${result.totalInvalidChars} 个无效字符\n`;
+  }
+  if (result.totalLowComplexityRegions > 0) {
+    message += `• ${result.totalLowComplexityRegions} 个低复杂度区域\n`;
+  }
+  if (result.lengthOutliers.length > 0) {
+    message += `• ${result.lengthOutliers.length} 条序列长度异常\n`;
+  }
+  message += '\n是否继续分析？';
+
+  return confirm(message);
 }
 
 function handleAnalyzeGC() {
   if (!gcSeqId.value) return;
+  if (hasQualityIssues.value && !confirmBeforeAnalysis()) return;
   store.analyzeGC(gcSeqId.value, gcWindowSize.value);
 }
 
@@ -38,6 +76,7 @@ function handleBuildTree() {
     alert('至少需要2条序列');
     return;
   }
+  if (hasQualityIssues.value && !confirmBeforeAnalysis()) return;
   isBuildingTree.value = true;
   setTimeout(() => {
     store.buildTree();
@@ -85,8 +124,48 @@ function handleLoadMock() {
       <!-- Sequence List Panel -->
       <section class="bg-gray-800 rounded-lg border border-gray-700 overflow-hidden">
         <div class="px-4 py-2 bg-gray-800 border-b border-gray-700 flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-gray-300">序列列表</h2>
-          <span class="text-xs text-gray-500">{{ store.sequences.length }} 条序列</span>
+          <div class="flex items-center gap-3">
+            <h2 class="text-sm font-semibold text-gray-300">序列列表</h2>
+            <span class="text-xs text-gray-500">{{ store.sequences.length }} 条序列</span>
+            <span
+              v-if="hasQualityIssues && qualityErrorCount > 0"
+              class="px-2 py-0.5 bg-red-900/50 text-red-400 text-xs rounded-full flex items-center gap-1"
+            >
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+              {{ qualityErrorCount }} 个错误
+            </span>
+            <span
+              v-else-if="hasQualityIssues && qualityWarningCount > 0"
+              class="px-2 py-0.5 bg-yellow-900/50 text-yellow-400 text-xs rounded-full flex items-center gap-1"
+            >
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              {{ qualityWarningCount }} 个警告
+            </span>
+          </div>
+          <button
+            @click="showQualityPanel = !showQualityPanel"
+            class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+          >
+            <svg
+              class="w-3 h-3 transition-transform"
+              :class="{ 'rotate-180': !showQualityPanel }"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+            </svg>
+            质量预检
+          </button>
+        </div>
+
+        <!-- Quality Check Panel -->
+        <div v-if="showQualityPanel" class="px-4 py-3 border-b border-gray-700" style="background-color: #1a2234;">
+          <QualityCheck :result="store.qualityCheckResult" />
         </div>
 
         <!-- Add sequence form -->

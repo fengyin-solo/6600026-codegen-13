@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
-import { ref, computed } from 'vue';
-import type { Sequence, AlignmentResult, GCContent, PhyloNode } from '../types';
+import { ref, computed, watch } from 'vue';
+import type { Sequence, AlignmentResult, GCContent, PhyloNode, QualityCheckResult } from '../types';
 import {
   needlemanWunsch,
   smithWaterman,
@@ -9,6 +9,7 @@ import {
   buildNJTree,
   MOCK_SEQUENCES
 } from '../utils/alignment';
+import { runQualityCheck } from '../utils/qualityCheck';
 
 export const useSequenceStore = defineStore('sequence', () => {
   const sequences = ref<Sequence[]>([]);
@@ -18,6 +19,8 @@ export const useSequenceStore = defineStore('sequence', () => {
   const phyloTree = ref<PhyloNode | null>(null);
   const selectedSeq1 = ref<string>('');
   const selectedSeq2 = ref<string>('');
+  const qualityCheckResult = ref<QualityCheckResult | null>(null);
+  const qualityCheckEnabled = ref<boolean>(true);
 
   const alignmentIdentity = computed(() => {
     return alignmentResult.value ? alignmentResult.value.identity : 0;
@@ -79,6 +82,31 @@ export const useSequenceStore = defineStore('sequence', () => {
     gcData.value = calculateGCContent(seq.data, windowSize);
   }
 
+  function performQualityCheck() {
+    if (!qualityCheckEnabled.value || sequences.value.length === 0) {
+      qualityCheckResult.value = null;
+      return;
+    }
+    qualityCheckResult.value = runQualityCheck(sequences.value);
+  }
+
+  function toggleQualityCheck(enabled: boolean) {
+    qualityCheckEnabled.value = enabled;
+    if (enabled) {
+      performQualityCheck();
+    } else {
+      qualityCheckResult.value = null;
+    }
+  }
+
+  watch(
+    () => sequences.value,
+    () => {
+      performQualityCheck();
+    },
+    { deep: true }
+  );
+
   return {
     sequences,
     alignmentResult,
@@ -87,6 +115,8 @@ export const useSequenceStore = defineStore('sequence', () => {
     phyloTree,
     selectedSeq1,
     selectedSeq2,
+    qualityCheckResult,
+    qualityCheckEnabled,
     alignmentIdentity,
     alignmentScore,
     addSequence,
@@ -94,6 +124,8 @@ export const useSequenceStore = defineStore('sequence', () => {
     runAlignment,
     loadMockSequences,
     buildTree,
-    analyzeGC
+    analyzeGC,
+    performQualityCheck,
+    toggleQualityCheck
   };
 });
